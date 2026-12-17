@@ -1,18 +1,21 @@
 ---
 title: "analisis_outcomes"
 author: "Sebastián Morales"
-date: "12/09/2023"
-output: html_notebook
+date: "26/06/2026"
+output:
+  html_notebook: default
+  word_document: default
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-## Modelos para analisis de outcomes
+#----Modelos para analisis de outcomes----
 
-```{r, echo=FALSE, message=FALSE, comment=FALSE}
+```{r, echo=FALSE, message=FALSE, comment=FALSE, warning=FALSE}
 library(reshape2)
+library(tidyverse)
 library(stringr)
 library(ez)
 library(lme4)
@@ -24,51 +27,136 @@ library(plyr)
 library(cowplot)
 library(ggpubr)
 library(plotrix)
+library(geomtextpath)
 ```
 
-## Levantar datos
+#--- Levantar datos---
 
 levanto los datos del csv y lo convierto en un data frame, y hago factor el codigo
 
 ```{r , echo=FALSE}
-cuestionarios = read.csv("./emocionales/emocionales.csv")
-cuestionarios$codigo=as.factor(cuestionarios$codigo)
-#cuestionarios$clinico=as.factor(cuestionarios$clinico) en este caso no hay clinicos
-#cuestionarios$Grupo=as.factor(cuestionarios$Grupo) no hay grupos
+emocionales = read.csv("./emocionales/emocionales.csv")
+emocionales$codigo=as.factor(emocionales$codigo)
+psicologicos = read.csv("./psicologicos/psicologicos.csv")
+cuestionarios = right_join(x=emocionales, y= psicologicos, by= "codigo")
+```
+
+#--- Analisis mediante modelos lineales (con Beck)---
+
+```{r echo=F, message=F, comment=F}
+# Definir colores para las líneas de tendencia según las variables
+colores_lineas <- c("green", "yellow", "orange", "red")  # Colores para bb, bm, mb y mm respectivamente
+etiquetas_lineas <- c("bb", "bm", "mb", "mm")
+
+analyse_emotion <- function(name, col_ref) {
+  col_emocion_desde = which(colnames(cuestionarios) == col_ref)
+  col_emocion_hasta = col_emocion_desde + 3
+  
+  emocion_wide = cuestionarios[, c(
+    which(colnames(cuestionarios) == "codigo"),
+    col_emocion_desde:col_emocion_hasta
+  )]
+  
+  emocion_wide <- emocion_wide[complete.cases(emocion_wide),]
+  
+  colnames(emocion_wide) <- c("codigo", "emocion_bb", "emocion_bm", "emocion_mb", "emocion_mm")
+  
+  emocion = melt(emocion_wide, id = c("codigo"))
+  emocion$value = as.numeric(emocion$value)
+  
+  emocion <- merge(emocion, cuestionarios[, c("codigo", "Beck_web", "sexo")], by = "codigo")
+  # Definir los colores para las líneas de tendencia
+colores <- c("green", "yellow", "orange", "red")
+# Convertir la variable 'sexo' a factor para usarla como linetype
+emocion$sexo <- as.factor(emocion$sexo)
+  
+  # Código para el gráfico de barras original
+  datosGrafico = ddply(emocion, c("variable"), summarize, media = mean(value, na.rm = T), sd = std.error(value, na.rm = T))
+  graficoBarra = ggplot(data = datosGrafico, mapping = aes(x = variable, y = media)) +
+    geom_bar(stat = "identity", position = "dodge") +
+    geom_errorbar(mapping = aes(ymin = pmax(media - sd, 0), ymax = media + sd), position = "dodge") +
+    scale_x_discrete(labels = c("bb", "bm", "mb", "mm")) +
+    ylab("Media Emocion Reportada") +
+    theme(axis.title.x = element_blank(), axis.text.x = element_text(size = 18),
+          strip.text = element_text(family = 'Anton', face = 'bold', size = 24, hjust = 0)) +
+    scale_y_continuous(limits = c(-1, 8)) +
+    ggtitle(paste(name, " - Gráfico de Barras Original"))
+  
+  plot(graficoBarra)
+# Código gráfico de dispersión con líneas de tendencia separadas por sexo y por variable
+graficoDispersion <- ggplot(data = emocion, aes(x = Beck_web, y = value, color = variable)) + #linetype = sexo
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x, size = 1, alpha = 0.5, se = FALSE) +
+  scale_color_manual(values = c("blue", "pink", "green", "orange", "red")) +  # Colores para las variables
+  scale_linetype_manual(values = c("solid", "dashed")) +  # Tipo de línea para sexo (M y F)
+  ylab("Valor Emoción") +
+  theme_minimal() +  # Cambiar tema si lo deseas
+  ggtitle("Gráfico de Dispersión con Líneas de Tendencia Separadas por Sexo y Variable")
+
+# Mostrar el gráfico corregido
+print(graficoDispersion)
+
+  
+  emocion$resultadoParticipante_bool = factor(str_detect(emocion$variable, "emocion_b."))
+  emocion$resultadoParticipante = as.factor(ifelse(emocion$resultadoParticipante_bool == T, 'b', 'm'))
+  
+  emocion$resultadoCojugador_bool = factor(str_detect(emocion$variable, "emocion_.b"))
+  emocion$resultadoCojugador = as.factor(ifelse(emocion$resultadoCojugador_bool == T, 'b', 'm'))
+  
+  modelo = lmer(data = emocion, value ~ resultadoCojugador * resultadoParticipante * Beck_web + (1 | codigo))
+  print(summary(modelo))
+  anovaOutcome = Anova(modelo, type = 3, test.statistic = "F")
+  modelo.ref.grid = ref_grid(modelo)
+  print(name)
+  print(anovaOutcome)
+  plot(modelo)
+  print(emmeans(modelo.ref.grid, ~ resultadoParticipante))
+  print(emmeans(modelo.ref.grid, ~ resultadoCojugador))
+  print(emmeans(modelo.ref.grid, pairwise ~ resultadoParticipante * resultadoCojugador))
+  print(emmeans(modelo.ref.grid, ~ resultadoParticipante * resultadoCojugador))
+  print(emmeans(modelo.ref.grid, pairwise ~ resultadoParticipante * resultadoCojugador))
+  
+  return(modelo.ref.grid)
+}
+
 ```
 
 ##Se define la funcion analyse_emotion. Hace los gaficos y los calculos estadisticos para las distintas emociones.
 
 ```{r , echo=F}
-analyse_emotion <- function(name, col_ref) {
-  col_emocion_desde = which(colnames(cuestionarios)==col_ref);
-  col_emocion_hasta = col_emocion_desde + 3;
-  
-  emocion_wide = cuestionarios[,c(
-    which(colnames(cuestionarios)=="codigo"),
-#    which(colnames(cuestionarios)=="clinico"),
-#    which(colnames(cuestionarios)=="Grupo"),
-    col_emocion_desde:col_emocion_hasta)];
-  
-  #If there is a N/A in one cell, remove participant in this analysis
-  emocion_wide <- emocion_wide[complete.cases(emocion_wide),];
-  
-  colnames(emocion_wide)<-c("codigo","emocion_bb","emocion_bm","emocion_mb","emocion_mm")
-  
-  emocion=melt(emocion_wide,id=c("codigo"))
-  emocion$value = as.numeric(emocion$value)
-  
- datosGrafico = ddply(emocion,c("variable"),summarize,media=mean(value,na.rm=T),sd = std.error(value,na.rm=T))
- graficoOutcome = ggplot(data = datosGrafico, mapping = aes(x = variable, y = media))
+  analyse_emotion <- function(name, col_ref) {
+    col_emocion_desde = which(colnames(cuestionarios)==col_ref);
+    col_emocion_hasta = col_emocion_desde + 3;
     
-  graficoOutcome=graficoOutcome + geom_bar(stat = "identity", position = "dodge") + geom_errorbar(mapping = aes(x=variable,ymin=pmax(media-sd,0),ymax=media+sd),position = "dodge") +
-    #scale_fill_discrete(labels=c("control","clinico")) +
-   scale_x_discrete(labels=c("rr", "rw","wr","ww")) +
-    ylab("Mean Emotianal Report") + 
-    theme (axis.title.x=element_blank(), axis.text.x = element_text(size = 18),
-          strip.text=element_text(family='Anton', face='bold', size=24, hjust=0)) +
-            scale_y_continuous(limits = c(-1,8)) + ggtitle(name)
-  plot(graficoOutcome)
+    emocion_wide = cuestionarios[,c(
+      which(colnames(cuestionarios)=="codigo"),
+  #    which(colnames(cuestionarios)=="clinico"),
+  #    which(colnames(cuestionarios)=="Grupo"),
+      col_emocion_desde:col_emocion_hasta)];
+    
+    #If there is a N/A in one cell, remove participant in this analysis
+    emocion_wide <- emocion_wide[complete.cases(emocion_wide),];
+    
+    colnames(emocion_wide)<-c("codigo","emocion_bb","emocion_bm","emocion_mb","emocion_mm")
+    
+    emocion=melt(emocion_wide,id=c("codigo"))
+    emocion$value = as.numeric(emocion$value)
+    
+    # Merge Beck_web from cuestionarios to emocion based on codigo
+    emocion <- merge(emocion, cuestionarios[, c("codigo", "Beck_web")], by = "codigo")
+    
+   datosGrafico = ddply(emocion,c("variable"),summarize,media=mean(value,na.rm=T),sd = std.error(value,na.rm=T))
+   graficoOutcome = ggplot(data = datosGrafico, mapping = aes(x = variable, y = media))
+      
+    graficoOutcome=graficoOutcome + geom_bar(stat = "identity", position = "dodge") + geom_errorbar(mapping = aes(x=variable,ymin=pmax(media-sd,0),ymax=media+sd),position = "dodge") +
+      #scale_fill_discrete(labels=c("control","clinico")) +
+     scale_x_discrete(labels=c("bb", "bm","mb","mm")) +
+      ylab("Media Emocion Reportada") + 
+      theme (axis.title.x=element_blank(), axis.text.x = element_text(size = 18),
+            strip.text=element_text(family='Anton', face='bold', size=24, hjust=0)) +
+              scale_y_continuous(limits = c(-1,8)) + ggtitle(name)
+    plot(graficoOutcome)
+  
   # element_blank()
   emocion$resultadoParticipante_bool = factor(str_detect(emocion$variable, "emocion_b."))
   emocion$resultadoParticipante = as.factor(ifelse(emocion$resultadoParticipante_bool==T, 'b', 'm'))
@@ -77,7 +165,7 @@ analyse_emotion <- function(name, col_ref) {
   emocion$resultadoCojugador = as.factor(ifelse(emocion$resultadoCojugador_bool==T, 'b', 'm'))
   
   #anovaOutcome = ezANOVA(data=emocion, dv = value, wid = codigo,within = c("resultadoParticipante","resultadoCojugador"),between = clinico, type = 3, return_aov=TRUE)
-  modelo = lmer(data=emocion, value~resultadoCojugador*resultadoParticipante+(1|codigo))
+  modelo = lmer(data=emocion, value~resultadoCojugador*resultadoParticipante+Beck_web+(1|codigo))
   print(summary(modelo))
   anovaOutcome=Anova(modelo,type=3,test.statistic = "F")
   modelo.ref.grid = ref_grid(modelo)
@@ -93,7 +181,172 @@ analyse_emotion <- function(name, col_ref) {
   return(modelo.ref.grid)
 }
 ```
+# --- FUNCION ANALISIS EMOCIONAL GENERALIZADA ---
+## Se define la emocion y la variable psicologica que se quiere analizar
+```{r}
+analyse_emotion <- function(name, col_ref, variable_psicologica) {
+  # Determinar columnas de interés basadas en el parámetro col_ref
+  col_var_desde <- which(colnames(cuestionarios) == col_ref)
+  col_var_hasta <- col_var_desde + 3
+  
+  # Subset del dataframe con las columnas específicas
+  var_wide <- cuestionarios[, c(
+    which(colnames(cuestionarios) == "codigo"),
+    col_var_desde:col_var_hasta
+  )]
+  
+  # Eliminar participantes con datos incompletos
+  var_wide <- var_wide[complete.cases(var_wide), ]
+  
+  # Renombrar columnas para trabajar con una estructura estándar
+  colnames(var_wide) <- c("codigo", "var_bb", "var_bm", "var_mb", "var_mm")
+  
+  # Transformar a formato largo
+  library(reshape2)
+  emocion <- melt(var_wide, id = c("codigo"))
+  emocion$value <- as.numeric(emocion$value)
+  
+  # Unir con la variable psicológica y limpiar los datos
+  emocion <- merge(emocion, cuestionarios[, c("codigo", variable_psicologica, "sexo","edad")], by = "codigo")
+  emocion[[variable_psicologica]] <- as.numeric(as.character(emocion[[variable_psicologica]]))
+  emocion$edad <- as.numeric(emocion$edad)
+  emocion$sexo <- as.factor(emocion$sexo)
+  emocion <- emocion[complete.cases(emocion[[variable_psicologica]], emocion$value), ]
+  
+  # Resumir datos para la gráfica
+  datosGrafico <- ddply(emocion, c("variable"), summarize,
+                        media = mean(value, na.rm = TRUE),
+                        sd = std.error(value, na.rm = TRUE))
+  
+  # Definir paleta de colores consistente
+  paleta_emociones <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a")
+  
+  # Ajustar etiqueta de la variable psicológica
+  etiqueta_var <- if(variable_psicologica == "PCA") "Puntuación A-D" else variable_psicologica
+  
+  # Crear gráfico de barras con estilo mejorado y alta resolución
+  graficoOutcome <- ggplot(data = datosGrafico, mapping = aes(x = variable, y = media)) +
+    geom_bar(stat = "identity", position = "dodge", fill = "#6baed6") +
+    geom_errorbar(mapping = aes(x = variable, ymin = pmax(media - sd, 0), ymax = media + sd),
+                  position = "dodge", width = 0.2) +
+    scale_x_discrete(labels = c("bb", "bm", "mb", "mm")) +
+    ylab("Nivel de emoción") +
+    theme_minimal(base_size = 14) +
+    theme(
+      axis.title.x = element_blank(),
+      axis.text.x = element_text(size = 13, face = "bold"),
+      axis.text.y = element_text(size = 12),
+      plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+      plot.margin = margin(t = 15, r = 30, b = 15, l = 15), # Aumentado margen derecho para la leyenda
+      legend.position = "right",
+      legend.direction = "vertical",
+      legend.box.spacing = unit(0.5, "cm")
+    ) +
+    scale_y_continuous(limits = c(-1, 8)) +
+    ggtitle(name)
 
+  # Gráfico de dispersión con estilo mejorado y alta resolución
+  graficoDispersion <- ggplot(data = emocion, aes(x = !!sym(variable_psicologica), y = value, color = variable)) +
+    geom_smooth(method = "lm", formula = y ~ x, 
+              size = 1.2,            # Líneas más gruesas
+              alpha = 0.8,           # Más opacas
+              se = FALSE,            # Sin banda de error
+              lineend = "round",     # Extremos redondeados
+              linejoin = "round",    # Uniones redondeadas
+              linemitre = 10) +      # Mejor suavizado en las uniones
+    geom_point(alpha = 0.7, 
+              size = 2.5,
+              stroke = 0.5) +        # Borde de puntos más definido
+    scale_color_manual(
+      values = paleta_emociones, 
+      name = "Condición",
+      labels = c("bb", "bm", "mb", "mm")) +
+    ylab("Nivel de emoción") +
+    xlab(etiqueta_var) +
+    theme_minimal(base_size = 14) +
+    theme(
+      legend.position = "right",
+      legend.direction = "vertical",
+      legend.text = element_text(size = 11),
+      legend.box.spacing = unit(0.5, "cm"),
+      axis.text = element_text(size = 12),
+      plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+      plot.margin = margin(t = 15, r = 30, b = 15, l = 15)
+    ) +
+    ggtitle(paste(name, "vs", etiqueta_var))
+
+  # Configurar dispositivo gráfico para alta resolución
+  options(repr.plot.width = 12, repr.plot.height = 6)
+  
+  # Combinar gráficos usando cowplot con alta resolución
+  grafico_combinado <- plot_grid(
+    graficoOutcome, graficoDispersion,
+    labels = c("A", "B"),
+    nrow = 1,
+    rel_widths = c(1, 1.2),
+    align = 'h',
+    axis = 'b'
+  )
+  
+  # Mostrar gráfico combinado con alta resolución
+  print(grafico_combinado)
+
+  
+  # Crear factores para resultados de participante y cojugador
+  emocion$resultadoParticipante_bool <- factor(str_detect(emocion$variable, "var_b."))
+  emocion$resultadoParticipante <- as.factor(ifelse(emocion$resultadoParticipante_bool == TRUE, 'b', 'm'))
+  
+  emocion$resultadoCojugador_bool <- factor(str_detect(emocion$variable, "var_.b"))
+  emocion$resultadoCojugador <- as.factor(ifelse(emocion$resultadoCojugador_bool == TRUE, 'b', 'm'))
+  
+  # Ajustar modelo lineal mixto
+  formula <- as.formula(paste("value ~ resultadoCojugador * resultadoParticipante *", variable_psicologica, "+ sexo + edad +(1 | codigo)"))
+  modelo <- lmer(formula, data = emocion)
+  anovaOutcome <- Anova(modelo, type = 3, test.statistic = "F")
+  modelo.ref.grid <- ref_grid(modelo)
+  print(summary(modelo))
+  
+  # Resultado Anova y Gráficos
+  print("#### Resultado Anova ####")
+  print(anovaOutcome)
+  
+  # Gráficos del modelo y emmeans
+  plot(modelo)
+  print(emmeans(modelo.ref.grid, ~resultadoParticipante))
+  print(emmeans(modelo.ref.grid, ~resultadoCojugador))
+  print(emmeans(modelo.ref.grid, pairwise ~ resultadoParticipante * resultadoCojugador))
+  
+  #Calcular y comparar pendientes (emtrends) para cada nivel de resultadoParticipante y resultadoCojugador
+  
+  # Efecto marginal (interacción doble)
+print("##### EMTRENDS efecto marginal #####")
+
+pends1 <- emtrends(
+  modelo,
+  ~ resultadoParticipante,
+  var = variable_psicologica
+)
+
+print(summary(pends1, infer = c(TRUE, TRUE)))
+print(pairs(pends1, adjust = "holm"))
+  # Calcular y comparar pendientes (emtrends)
+print("##### EMTRENDS interacción completa #####")
+
+pends2 <- emtrends(
+  modelo,
+  ~ resultadoParticipante * resultadoCojugador,
+  var = variable_psicologica
+)
+
+print(pends2)
+print(pairs(pends2, adjust = "holm"))
+  return(modelo.ref.grid)
+}
+
+
+```
+
+# ---FUNCION ANALISIS EMOCIONAL POR SUJETO---
 ##Se define la funcion analyse_emotion_subject. Hace los gaficos para las distintas emociones por sujeto
 
 ```{r , echo=F}
@@ -115,16 +368,17 @@ analyse_emotion_subject <- function(name, col_ref) {
   emocion=melt(emocion_wide,id=c("codigo"))
   emocion$value = as.numeric(emocion$value)
   
+  
  datosGrafico = ddply(emocion,c("variable","codigo"),summarize,media=mean (value,na.rm=T),sd = std.error(value,na.rm=T))
  graficoOutcome = ggplot(data = datosGrafico, mapping = aes(x = variable, y = media, fill =variable))
     
   graficoOutcome=graficoOutcome + geom_bar(stat = "identity", position = "dodge") +
    geom_errorbar(mapping = aes(x=variable,ymin=pmax(media-sd,0),ymax=media+sd),position = "dodge") +
     #scale_fill_discrete(labels=c("control","clinico")) +
-   scale_x_discrete(labels=c("rr", "rw","wr","ww")) +
+   scale_x_discrete(labels=c("bb", "bm","mb","mm")) +
     scale_fill_discrete(labels = c("Participants right, Rival right","Participants right, Rival wrong", "Participants wrong, Rival right","Participants wrong, Rival right"))+
-    
-    ylab("Mean Emotional Report") + 
+   
+     ylab("Media Emocion Reportada") + 
     theme (axis.title.x=element_blank(), axis.text.x = element_text(size = 6),
           strip.text=element_text(family='Anton', face='bold', size=5, hjust=0),
          axis.title.y = element_blank(), axis.text.y = element_text(size = 5.2)) +
@@ -139,13 +393,21 @@ analyse_emotion_subject <- function(name, col_ref) {
 
 ```
 
-##Elegir la emocion que quieras analizar
+##---Elegir la emocion que quieras analizar---
 
 # Felicidad
+
+```{r echo=FALSE, message=FALSE}
+# Felicidad
+felicidad   <- analyse_emotion("felicidad", "Felicidad_bb", "BECK_SESION")
+felicidad   <- analyse_emotion("felicidad", "Felicidad_bb", "LSAS_Total")
+felicidad   <- analyse_emotion("felicidad", "Felicidad_bb", "STAI_ESTADO")
+felicidad   <- analyse_emotion("felicidad", "Felicidad_bb", "STAI_RASGO")
+```
 
 ```{r, echo=FALSE, message=FALSE}
-# Felicidad
-felicidad   <- analyse_emotion("felicidad", "Felicidad_bb")
+#felicidad PCA
+felicidad   <- analyse_emotion("felicidad", "Felicidad_bb", "PCA")
 ```
 
 ## Felicidad por sujeto
@@ -159,9 +421,17 @@ felicidad   <- analyse_emotion_subject("felicidad", "Felicidad_bb")
 
 ```{r,echo=FALSE, message=FALSE}
 #culpa
-culpa       <- analyse_emotion("guilt", "Culpa_bb")
+culpa       <- analyse_emotion("culpa", "Culpa_bb","BECK_SESION")
+culpa       <- analyse_emotion("culpa", "Culpa_bb","LSAS_Total")
+culpa       <- analyse_emotion("culpa", "Culpa_bb","STAI_ESTADO")
+culpa       <- analyse_emotion("culpa", "Culpa_bb","STAI_RASGO")
 
 ```
+```{r}
+#PCA
+culpa       <- analyse_emotion("culpa", "Culpa_bb","PCA")
+```
+
 
 ## Culpa por sujeto
 
@@ -174,8 +444,16 @@ culpa       <- analyse_emotion_subject("culpa", "Culpa_bb")
 
 ```{r,echo=FALSE, message=FALSE}
 #decepcion
-decepcion   <- analyse_emotion("disappointment,",  "Decepcion_bb")
+decepcion       <- analyse_emotion("decepcion", "Decepcion_bb","BECK_SESION")
+decepcion        <- analyse_emotion("decepcion", "Decepcion_bb","LSAS_Total")
+decepcion       <- analyse_emotion("decepcion", "Decepcion_bb","STAI_ESTADO")
+decepcion        <- analyse_emotion("decepcion", "Decepcion_bb","STAI_RASGO")
 ```
+```{r}
+#PCA
+decepcion   <- analyse_emotion("decepcion",  "Decepcion_bb", "PCA")
+```
+
 
 ## Decepcion por sujeto
 
@@ -188,8 +466,18 @@ decepcion   <- analyse_emotion_subject("decepcion",  "Decepcion_bb")
 
 ```{r,echo=FALSE, message=FALSE}
 #enojo
-enojo       <- analyse_emotion("enojo",  "Enojo_bb")
+enojo      <- analyse_emotion("enojo", "Enojo_bb","BECK_SESION")
+enojo      <- analyse_emotion("enojo", "Enojo_bb","LSAS_Total")
+enojo      <- analyse_emotion("enojo", "Enojo_bb","STAI_ESTADO")
+enojo      <- analyse_emotion("enojo", "Enojo_bb","STAI_RASGO")
+
 ```
+
+```{r}
+#PCA
+enojo       <- analyse_emotion("enojo",  "Enojo_bb", "PCA")
+```
+
 
 ## Enojo por sujeto
 
@@ -202,8 +490,16 @@ enojo       <- analyse_emotion_subject("enojo",  "Enojo_bb")
 
 ```{r message=FALSE}
 #tristeza
-tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb")
+tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb", "BECK_SESION")
+tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb", "LSAS_Total")
+tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb", "STAI_ESTADO")
+tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb", "STAI_RASGO")
 ```
+```{r}
+#PCA
+tristeza    <- analyse_emotion("tristeza",  "Tristeza_bb", "PCA")
+```
+
 
 ## Tristeza por sujeto
 
@@ -216,21 +512,36 @@ tristeza    <- analyse_emotion_subject("tristeza",  "Tristeza_bb")
 
 ```{r,echo=FALSE, message=FALSE}
 #alivio
-alivio      <- analyse_emotion("relief",  "Alivio_bb")
+alivio      <- analyse_emotion("alivio",  "Alivio_bb", "BECK_SESION")
+alivio      <- analyse_emotion("alivio",  "Alivio_bb", "LSAS_Total")
+alivio      <- analyse_emotion("alivio",  "Alivio_bb", "STAI_ESTADO")
+alivio      <- analyse_emotion("alivio",  "Alivio_bb", "STAI_RASGO")
+```
+```{r}
+#PCA
+alivio      <- analyse_emotion("alivio",  "Alivio_bb", "PCA")
 ```
 
 ## Alivio por sujeto
 
 ```{r,echo=FALSE, message=FALSE}
 #alivio
-alivio      <- analyse_emotion_subject("relief",  "Alivio_bb")
+alivio      <- analyse_emotion_subject("alivio",  "Alivio_bb")
 ```
 
 # Vergüenza
 
 ```{r,echo=FALSE, message=FALSE}
 #verguenza
-verguenza   <- analyse_emotion("shame",   "Vergüenza_bb")
+verguenza   <- analyse_emotion("vergüenza",   "Vergüenza_bb", "BECK_SESION")
+verguenza   <- analyse_emotion("vergüenza",   "Vergüenza_bb", "LSAS_Total")
+verguenza   <- analyse_emotion("vergüenza",   "Vergüenza_bb", "STAI_ESTADO")
+verguenza   <- analyse_emotion("vergüenza",   "Vergüenza_bb", "STAI_RASGO")
+```
+
+```{r}
+#PCA
+verguenza   <- analyse_emotion("vergüenza",   "Vergüenza_bb", "PCA")
 
 ```
 
@@ -238,7 +549,7 @@ verguenza   <- analyse_emotion("shame",   "Vergüenza_bb")
 
 ```{r, echo=FALSE,message=FALSE}
 #verguenza
-verguenza   <- analyse_emotion_subject("verguenza",   "Verguenza_bb")
+verguenza   <- analyse_emotion_subject("verguenza",   "Vergüenza_bb")
 
 ```
 
@@ -246,8 +557,16 @@ verguenza   <- analyse_emotion_subject("verguenza",   "Verguenza_bb")
 
 ```{r,echo=FALSE, message=FALSE}
 #nerviosismo
-nerviosismo <- analyse_emotion("nervousness", "Nerviosismo_bb")
+nerviosismo <- analyse_emotion("nerviosismo", "Nerviosismo_bb","BECK_SESION")
+nerviosismo <- analyse_emotion("nerviosismo", "Nerviosismo_bb","LSAS_Total")
+nerviosismo <- analyse_emotion("nerviosismo", "Nerviosismo_bb","STAI_ESTADO")
+nerviosismo <- analyse_emotion("nerviosismo", "Nerviosismo_bb","STAI_RASGO")
 
+```
+
+```{r}
+#PCA
+nerviosismo <- analyse_emotion("nerviosismo", "Nerviosismo_bb","PCA")
 ```
 
 ## Nerviosismo por sujeto
@@ -256,4 +575,246 @@ nerviosismo <- analyse_emotion("nervousness", "Nerviosismo_bb")
 #nerviosismo
 nerviosismo <- analyse_emotion_subject("nerviosismo", "Nerviosismo_bb")
 
+```
+
+# --- FIGURA MULTIPANEL PUBLICABLE: TODAS LAS EMOCIONES ---
+
+Esta sección arma, para cada variable psicológica (Beck, LSAS, STAI-Estado,
+STAI-Rasgo y PCA), una figura con un panel de dispersión por emoción
+(felicidad, culpa, decepción, enojo, tristeza, alivio, vergüenza y
+nerviosismo). En cada panel, el eje X es el puntaje de la variable
+psicológica, el eje Y es el nivel de emoción reportado, y el color indica
+la combinación de resultado del participante y del rival/cojugador en esa
+ronda (`bb`, `bm`, `mb`, `mm`).
+
+NOTA: la interpretación de `b` = resultado correcto/bien y `m` = resultado
+incorrecto/mal (primera letra = participante, segunda letra = rival) surge
+del propio código (`resultadoParticipante_bool`/`resultadoCojugador_bool`,
+más las etiquetas ya usadas en `scale_fill_discrete` más arriba en este
+mismo archivo). Si esto no es correcto, avisame para corregir las
+etiquetas de la leyenda.
+
+Esta función NO corre el modelo estadístico (lmer/Anova/emmeans): solo arma
+el gráfico de dispersión, para no tener que re-ejecutar 40 modelos mixtos
+únicamente para generar la figura resumen. Los resultados estadísticos
+siguen estando en los chunks de `analyse_emotion()` de más arriba.
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+# ---- Construcción liviana del gráfico de dispersión por emoción ----
+# (replica el armado de datos de analyse_emotion(), pero sin correr el
+# modelo estadístico, solo para poder combinar los paneles en una figura)
+
+generar_grafico_dispersion_emocion <- function(name, col_ref, variable_psicologica) {
+  col_var_desde <- which(colnames(cuestionarios) == col_ref)
+  col_var_hasta <- col_var_desde + 3
+
+  var_wide <- cuestionarios[, c(
+    which(colnames(cuestionarios) == "codigo"),
+    col_var_desde:col_var_hasta
+  )]
+  var_wide <- var_wide[complete.cases(var_wide), ]
+  colnames(var_wide) <- c("codigo", "var_bb", "var_bm", "var_mb", "var_mm")
+
+  emocion <- reshape2::melt(var_wide, id = c("codigo"))
+  emocion$value <- as.numeric(emocion$value)
+
+  emocion <- merge(emocion, cuestionarios[, c("codigo", variable_psicologica, "sexo", "edad")], by = "codigo")
+  emocion[[variable_psicologica]] <- as.numeric(as.character(emocion[[variable_psicologica]]))
+  emocion$edad <- as.numeric(emocion$edad)
+  emocion$sexo <- as.factor(emocion$sexo)
+  emocion <- emocion[complete.cases(emocion[[variable_psicologica]], emocion$value), ]
+
+  etiqueta_var <- if (variable_psicologica == "PCA") "Puntuación A-D" else variable_psicologica
+
+  # Misma paleta y mismo significado de color en todos los paneles/figuras
+  paleta_condiciones <- c(
+    "var_bb" = "#1b9e77",
+    "var_bm" = "#d95f02",
+    "var_mb" = "#7570b3",
+    "var_mm" = "#e7298a"
+  )
+  etiquetas_condicion <- c(
+    "var_bb" = "Participante correcto / Rival correcto",
+    "var_bm" = "Participante correcto / Rival incorrecto",
+    "var_mb" = "Participante incorrecto / Rival correcto",
+    "var_mm" = "Participante incorrecto / Rival incorrecto"
+  )
+
+  graficoDispersion <- ggplot(data = emocion, aes(x = !!sym(variable_psicologica), y = value, color = variable)) +
+    geom_smooth(method = "lm", formula = y ~ x, size = 1.2, alpha = 0.8, se = FALSE,
+                lineend = "round", linejoin = "round", linemitre = 10) +
+    geom_point(alpha = 0.28, size = 2.5, stroke = 0.5) +
+    scale_color_manual(
+      values = paleta_condiciones,
+      labels = etiquetas_condicion,
+      name = "Condición (participante / rival)"
+    ) +
+    labs(
+      title = str_to_sentence(name),
+      x = etiqueta_var,
+      y = "Nivel de emoción"
+    ) +
+    theme_minimal(base_size = 16) +
+    theme(
+      legend.position = "none",  # la leyenda se muestra una sola vez, abajo de la figura
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+      axis.text = element_text(size = 13),
+      axis.title = element_text(size = 14)
+    )
+
+  list(name = name, graficoDispersion = graficoDispersion)
+}
+
+# ---- Configuración: las 8 emociones del estudio ----
+emociones_config_outcomes <- list(
+  list(name = "felicidad",   col_ref = "Felicidad_bb"),
+  list(name = "culpa",       col_ref = "Culpa_bb"),
+  list(name = "decepcion",   col_ref = "Decepcion_bb"),
+  list(name = "enojo",       col_ref = "Enojo_bb"),
+  list(name = "tristeza",    col_ref = "Tristeza_bb"),
+  list(name = "alivio",      col_ref = "Alivio_bb"),
+  list(name = "verguenza",   col_ref = "Vergüenza_bb"),
+  list(name = "nerviosismo", col_ref = "Nerviosismo_bb")
+)
+
+analizar_emociones_por_variable_outcomes <- function(variable_psicologica) {
+  resultados <- lapply(emociones_config_outcomes, function(cfg) {
+    generar_grafico_dispersion_emocion(
+      name = cfg$name,
+      col_ref = cfg$col_ref,
+      variable_psicologica = variable_psicologica
+    )
+  })
+  names(resultados) <- vapply(emociones_config_outcomes, function(cfg) cfg$name, character(1))
+  resultados
+}
+
+# ---- Extracción robusta de la leyenda ----
+# cowplot::get_legend() falla en ggplot2 >= 3.5 (cambió el nombre interno
+# del grob de la leyenda). Esta función prueba el método nuevo primero.
+extraer_leyenda <- function(plot) {
+  if ("get_plot_component" %in% getNamespaceExports("cowplot")) {
+    legends <- cowplot::get_plot_component(plot, "guide-box", return_all = TRUE)
+    idx_validos <- which(vapply(legends, function(x) !inherits(x, "zeroGrob"), logical(1)))
+    if (length(idx_validos) > 0) {
+      return(legends[[idx_validos[1]]])
+    }
+  }
+  cowplot::get_legend(plot)
+}
+
+combinar_scatter_emociones_outcomes <- function(
+    resultados,
+    variable_psicologica,
+    ncol = 2,
+    guardar = TRUE,
+    directorio = "./figuras/emociones_scatter_outcomes",
+    prefijo = "figura_dispersion_emociones_outcomes"
+) {
+  if (length(resultados) == 0) {
+    stop("No hay resultados para combinar.")
+  }
+
+  graficos <- lapply(resultados, function(res) res$graficoDispersion)
+  n_paneles <- length(graficos)
+  etiquetas_paneles <- LETTERS[seq_len(n_paneles)]
+
+  figura <- ggpubr::ggarrange(
+    plotlist = graficos,
+    ncol = ncol,
+    nrow = ceiling(n_paneles / ncol),
+    labels = etiquetas_paneles,
+    font.label = list(size = 16, face = "bold"),
+    common.legend = FALSE
+  )
+
+  # ---- Referencia de colores: qué combinación representa cada color ----
+  paleta_condiciones <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a")
+  etiquetas_condicion <- c(
+    "Participante correcto / Rival correcto",
+    "Participante correcto / Rival incorrecto",
+    "Participante incorrecto / Rival correcto",
+    "Participante incorrecto / Rival incorrecto"
+  )
+
+  grafico_leyenda <- ggplot(
+    data.frame(
+      Condicion = factor(etiquetas_condicion, levels = etiquetas_condicion),
+      x = 1:4,
+      y = 1
+    ),
+    aes(x = x, y = y, color = Condicion)
+  ) +
+    geom_point(size = 5) +
+    scale_color_manual(values = paleta_condiciones) +
+    labs(color = "Condición (participante / rival)") +
+    guides(color = guide_legend(nrow = 2, override.aes = list(size = 5))) +
+    theme_minimal(base_size = 15) +
+    theme(
+      legend.position = "bottom",
+      legend.title = element_text(size = 15, face = "bold"),
+      legend.text = element_text(size = 13)
+    )
+
+  leyenda <- extraer_leyenda(grafico_leyenda + theme(legend.box = "horizontal"))
+
+  figura_publicable <- cowplot::plot_grid(
+    figura,
+    leyenda,
+    ncol = 1,
+    rel_heights = c(1, 0.16)
+  )
+
+  if (guardar) {
+    if (!dir.exists(directorio)) {
+      dir.create(directorio, recursive = TRUE)
+    }
+    nombre_base <- file.path(directorio, paste0(prefijo, "_", variable_psicologica))
+    ggsave(
+      filename = paste0(nombre_base, ".png"),
+      plot = figura_publicable,
+      width = 10,
+      height = 12,
+      dpi = 300,
+      bg = "white"
+    )
+    ggsave(
+      filename = paste0(nombre_base, ".pdf"),
+      plot = figura_publicable,
+      width = 10,
+      height = 12,
+      device = cairo_pdf
+    )
+  }
+
+  invisible(list(
+    figura = figura_publicable,
+    graficos = graficos,
+    variable_psicologica = variable_psicologica
+  ))
+}
+
+generar_figuras_dispersion_outcomes <- function(
+    variables_psicologicas = c("BECK_SESION", "LSAS_Total", "STAI_ESTADO", "STAI_RASGO", "PCA"),
+    guardar = TRUE,
+    directorio = "./figuras/emociones_scatter_outcomes"
+) {
+  figuras <- lapply(variables_psicologicas, function(var_psi) {
+    resultados <- analizar_emociones_por_variable_outcomes(var_psi)
+    combinar_scatter_emociones_outcomes(
+      resultados = resultados,
+      variable_psicologica = var_psi,
+      guardar = guardar,
+      directorio = directorio
+    )
+  })
+  names(figuras) <- variables_psicologicas
+  figuras
+}
+```
+
+## Generar las 5 figuras multipanel (una por variable psicológica)
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE, fig.width=10, fig.height=12}
+figuras_outcomes <- generar_figuras_dispersion_outcomes()
 ```

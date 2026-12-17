@@ -148,7 +148,7 @@ analyse_emotion_estrellas <- function(name, col_ref) {
 colores_lineas <- c("green", "yellow", "orange", "red")  # Colores para 1,2,3,4 respectivamente
 etiquetas_lineas <- c("1", "2", "3", "4")
 
-analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
+analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica, mostrar_plots = TRUE) {
   # Verificación de datos requeridos
   if (!exists("cuestionarios", inherits = TRUE)) {
     stop("El objeto 'cuestionarios' no está disponible. Ejecuta la sección de carga de datos antes de llamar a la función.")
@@ -191,9 +191,8 @@ analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
   # Paleta manual adecuada para impresos/publicaciones (alta diferenciación y contraste)
   paleta_rival <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a")
   
-  # Títulos y etiquetas solicitadas
-  titulo_grafico <- paste0(name, " frente a la posibilidad de competir según la categoría del rival")
   etiqueta_x_scatter <- if (identical(variable_psicologica, "PCA")) "Puntuación A–D" else variable_psicologica
+  titulo_panel <- tools::toTitleCase(name)
   
   # Datos para gráfico de barras
   datosGrafico <- ddply(emocion, "Rival", summarize, media = mean(value, na.rm = TRUE), sd = std.error(value, na.rm = TRUE))
@@ -210,23 +209,30 @@ analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
       axis.title = element_text(size = 16)
     )
   
-  print(graficoBarra)
+  if (mostrar_plots) {
+    print(graficoBarra)
+  }
   
   # Gráfico de dispersión
   graficoDispersion <- ggplot(data = emocion, aes(x = !!sym(variable_psicologica), y = value, color = `Rival`)) +
-    geom_point(alpha = 0.8) +
-    geom_smooth(method = "lm", formula = y ~ x, linewidth = 1, alpha = 0.5, se = FALSE) +
+    geom_point(alpha = 0.12, size = 1.8) +
+    geom_smooth(method = "lm", formula = y ~ x, linewidth = 0.8, alpha = 1.0, se = FALSE) +
     scale_color_manual(values = paleta_rival) +
+    scale_y_continuous(limits = c(-1, 8)) +
     ylab("Nivel de emoción") +
     xlab(etiqueta_x_scatter) +
-    labs(color = "Rival") +
-    theme_minimal(base_size = 14) +
+    labs(color = "Categoría del rival", title = titulo_panel) +
+    theme_minimal(base_size = 15) +
     theme(
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
       axis.text = element_text(size = 14),
-      axis.title = element_text(size = 16)
+      axis.title = element_text(size = 15),
+      legend.position = "none"
     )
   
-  print(graficoDispersion)
+  if (mostrar_plots) {
+    print(graficoDispersion)
+  }
   
   # Modelo mixto
   formula <- as.formula(paste("value ~ `Rival` *", variable_psicologica, "+ sexo + edad + (1 | codigo)"))
@@ -239,7 +245,9 @@ analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
     graficoBarra, graficoDispersion,
     ncol = 2, align = "h", rel_widths = c(1, 1)
   )
-  print(figuraCombinada)
+  if (mostrar_plots) {
+    print(figuraCombinada)
+  }
   
   print("###### RESULTADO DE ANOVA ######")
   print(name)
@@ -255,6 +263,8 @@ analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
   print(contrast(pends,method="pairwise",adjust = "holm"))
   
   return(invisible(list(
+    name = name,
+    variable_psicologica = variable_psicologica,
     modelo.ref.grid = modelo.ref.grid,
     graficoDispersion = graficoDispersion,
     graficoBarra = graficoBarra,
@@ -262,126 +272,205 @@ analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
   )))
 }
 
-### Funcion analisis emocion con graficos en ingles ----
-analyse_emotion_estrellas <- function(name, col_ref, variable_psicologica) {
-  # Traducciones de emociones
-  traducciones <- c(
-    "ira" = "Anger",
-    "miedo" = "Fear",
-    "tristeza" = "Sadness",
-    "alegría" = "Joy",
-    "felicidad" = "Happiness",
-    "alivio" = "Relief",
-    "verguenza" = "Embarrassment",
-    "vergüenza" = "Embarrassment",
-    "asco" = "Disgust",
-    "sorpresa" = "Surprise",
-    "nerviosismo" = "Nervousness"
-  )
-  
-  name_lower <- tolower(name)
-  titulo_ingles <- if (name_lower %in% names(traducciones)) traducciones[[name_lower]] else name
-  
-  # Extraer columnas de emoción
-  col_emocion_desde <- which(colnames(cuestionarios) == col_ref)
-  col_emocion_hasta <- col_emocion_desde + 3
-  
-  emocion_wide <- cuestionarios[, c(
-    which(colnames(cuestionarios) == "codigo"),
-    col_emocion_desde:col_emocion_hasta
-  )]
-  
-  emocion_wide <- emocion_wide[complete.cases(emocion_wide), ]
-  
-  colnames(emocion_wide) <- c("codigo", "1", "2", "3", "4")
-  
-  # Derretir los datos
-  emocion <- melt(emocion_wide, id = c("codigo"))
-  colnames(emocion)[colnames(emocion) == "variable"] <- "Rival"
-  
-  emocion$value <- as.numeric(emocion$value)
-  
-  # Unir con otras variables
-  emocion <- merge(emocion, cuestionarios[, c("codigo", variable_psicologica, "sexo", "edad")], by = "codigo")
-  emocion$sexo <- as.factor(emocion$sexo)
-  emocion$edad <- as.numeric(as.character(emocion$edad))
-  emocion[[variable_psicologica]] <- as.numeric(as.character(emocion[[variable_psicologica]]))
-  emocion <- emocion[complete.cases(emocion[[variable_psicologica]], emocion$value), ]
-  
-  # Datos para gráfico de barras
-  datosGrafico <- ddply(emocion, "Rival", summarize,
-                        media = mean(value, na.rm = TRUE),
-                        sd = std.error(value, na.rm = TRUE))
-  
-  graficoBarra <- ggplot(data = datosGrafico, aes(x = `Rival`, y = media)) +
-    geom_bar(stat = "identity", position = "dodge", fill = "skyblue") +
-    geom_errorbar(aes(ymin = pmax(media - sd, 0), ymax = media + sd), width = 0.2) +
-    xlab("Rival Category") +
-    ylab("Emotion Level") +
-    scale_y_continuous(limits = c(-1, 8)) +
-    theme_minimal() +
-    theme(
-      axis.text = element_text(size = 14),
-      axis.title = element_text(size = 16)
+# ---- FIGURA MULTIPANEL PUBLICABLE (SCATTER PLOTS) ----
+#
+# Cada figura muestra, para una variable psicológica (Beck, LSAS, STAI-Estado,
+# STAI-Rasgo o el puntaje de un PCA de ansiedad/depresión), cuatro paneles
+# (uno por emoción: felicidad, alivio, vergüenza, nerviosismo).
+# En cada panel, cada punto es un/a participante; el eje X es el puntaje de
+# la variable psicológica y el eje Y la intensidad de la emoción reportada.
+# El color indica la categoría del rival (1 a 4), la cual fue comunicada
+# al participante mediante una calificación de 1 a 4 estrellas.
+
+emociones_config <- list(
+  list(name = "felicidad",   col_ref = "Felicidad_1estrella"),
+  list(name = "alivio",      col_ref = "Alivio_1estrella"),
+  list(name = "verguenza",   col_ref = "Vergüenza_1estrella"),
+  list(name = "nerviosismo", col_ref = "Nerviosismo_1estrella")
+)
+
+# Nombres "bonitos" (con mayúscula/tilde) para usar en títulos de panel
+emociones_labels <- c(
+  felicidad   = "Felicidad",
+  alivio      = "Alivio",
+  verguenza   = "Vergüenza",
+  nerviosismo = "Nerviosismo"
+)
+
+analizar_emociones_por_variable <- function(variable_psicologica, mostrar_plots = FALSE) {
+  resultados <- lapply(emociones_config, function(cfg) {
+    analyse_emotion_estrellas(
+      name = cfg$name,
+      col_ref = cfg$col_ref,
+      variable_psicologica = variable_psicologica,
+      mostrar_plots = mostrar_plots
     )
-  
-  print(graficoBarra)
-  
-  # Gráfico de dispersión
-  graficoDispersion <- ggplot(data = emocion, aes(x = !!sym(variable_psicologica), y = value, color = `Rival`)) +
-    geom_point() +
-    geom_smooth(method = "lm", formula = y ~ x, linewidth = 1, alpha = 0.5, se = FALSE) +
-    scale_color_manual(values = c("#1b9e77", "#d95f02", "#7570b3", "#e7298a")) +
-    ylab("Emotion Level") +
-    xlab(if (identical(variable_psicologica, "PCA")) "A–D score" else variable_psicologica) +
-    labs(color = "Rival") +
-    theme_minimal() +
-    theme(
-      axis.text = element_text(size = 14),
-      axis.title = element_text(size = 16)
-    )
-  
-  print(graficoDispersion)
-  
-  # Modelo mixto
-  formula <- as.formula(paste("value ~ `Rival` *", variable_psicologica, "+ sexo + edad + (1 | codigo)"))
-  modelo <- lmer(formula, data = emocion)
-  anovaOutcome <- Anova(modelo, type = 3, test.statistic = "F")
-  modelo.ref.grid <- ref_grid(modelo)
-  
-  # Figura combinada (barplot + scatter) lado a lado
-  figuraCombinada <- cowplot::plot_grid(
-    graficoBarra, graficoDispersion,
-    ncol = 2, align = "h", rel_widths = c(1, 1)
-  )
-  print(figuraCombinada)
-  
-  print("###### ANOVA RESULTS ######")
-  print(titulo_ingles)
-  print(anovaOutcome)
-  
-  print("###### EMMEAN RIVAL ######")
-  pairwise.t.test(emocion$value, emocion$`Rival`, p.adjust.method = "bonf", paired = TRUE)
-  print(emmeans(modelo.ref.grid, pairwise ~ `Rival`))
-  
-  print("##### EMTRENDS #####")
-  pends <- emtrends(modelo, ~`Rival`, var = variable_psicologica)
-  print(pends)
-  print(contrast(pends, method = "pairwise", adjust = "holm"))
-  
-  return(invisible(list(
-    modelo.ref.grid = modelo.ref.grid,
-    graficoDispersion = graficoDispersion,
-    graficoBarra = graficoBarra,
-    figuraCombinada = figuraCombinada
-  )))
+  })
+  names(resultados) <- vapply(emociones_config, function(cfg) cfg$name, character(1))
+  resultados
 }
 
+combinar_scatter_emociones_publicacion <- function(
+    resultados,
+    variable_psicologica,
+    ncol = 2,
+    guardar = TRUE,
+    directorio = "./figuras/emociones_scatter",
+    prefijo = "figura_dispersion_emociones"
+) {
+  if (length(resultados) == 0) {
+    stop("No hay resultados para combinar.")
+  }
+  
+  # Etiqueta del eje X según la variable psicológica en cuestión
+  etiqueta_x <- switch(
+    variable_psicologica,
+    "BECK_SESION" = "Inventario de Depresión de Beck (BDI)",
+    "LSAS_Total"  = "Escala de Ansiedad Social de Liebowitz (LSAS, puntaje total)",
+    "STAI_ESTADO" = "Inventario de Ansiedad Estado-Rasgo (STAI-Estado)",
+    "STAI_RASGO"  = "Inventario de Ansiedad Estado-Rasgo (STAI-Rasgo)",
+    "PCA"         = "Puntuación A-D",
+    variable_psicologica  # por defecto, usa el nombre tal cual
+  )
+  
+  # Agregar título a cada panel con el nombre de la emoción correspondiente,
+  # y homogeneizar etiqueta del eje X en cada gráfico individual
+  graficos <- Map(function(res, nombre_emocion) {
+    res$graficoDispersion +
+      ggplot2::labs(
+        title = emociones_labels[[nombre_emocion]],
+        x = etiqueta_x,
+        y = "Intensidad reportada"
+      ) +
+      ggplot2::theme(
+        plot.title = ggplot2::element_text(size = 16, face = "bold", hjust = 0.5),
+        axis.text = ggplot2::element_text(size = 14),
+        axis.title = ggplot2::element_text(size = 15)
+      )
+  }, resultados, names(resultados))
+  
+  # ---- Leyenda: qué color corresponde a cada categoría del rival ----
+  # IMPORTANTE: estos mismos colores deben ser los que usa "graficoDispersion"
+  # dentro de analyse_emotion_estrellas(). Si esa función arma su escala de
+  # color de otra manera (paleta distinta, otros valores/niveles), esta
+  # leyenda no va a coincidir con los puntos de los paneles.
+  colores_rival <- c(
+    "1" = "#1b9e77",
+    "2" = "#d95f02",
+    "3" = "#7570b3",
+    "4" = "#e7298a"
+  )
+  
+  grafico_leyenda <- ggplot(
+    data = data.frame(
+      Rival = factor(names(colores_rival), levels = names(colores_rival)),
+      x = 1:4,
+      y = 1
+    ),
+    aes(x = x, y = y, color = Rival)
+  ) +
+    geom_point(size = 5) +
+    scale_color_manual(
+      values = colores_rival,
+      labels = c(
+        "1" = "Rival 1 estrella",
+        "2" = "Rival 2 estrellas",
+        "3" = "Rival 3 estrellas",
+        "4" = "Rival 4 estrellas"
+      )
+    ) +
+    labs(color = "Categoría del rival") +
+    guides(color = guide_legend(nrow = 1, override.aes = list(size = 5))) +
+    theme_minimal(base_size = 15) +
+    theme(
+      legend.position = "bottom",
+      legend.title = element_text(size = 15, face = "bold"),
+      legend.text = element_text(size = 14)
+    )
+  
+  # ---- Extracción robusta de la leyenda ----
+  # cowplot::get_legend() falla (devuelve NULL o vacío) en versiones de
+  # ggplot2 >= 3.5, porque el grob interno de la leyenda cambió de nombre.
+  # Esta función prueba primero el método nuevo y si no existe usa el viejo.
+  extraer_leyenda <- function(plot) {
+    if ("get_plot_component" %in% getNamespaceExports("cowplot")) {
+      legends <- cowplot::get_plot_component(plot, "guide-box", return_all = TRUE)
+      idx_validos <- which(vapply(legends, function(x) !inherits(x, "zeroGrob"), logical(1)))
+      if (length(idx_validos) > 0) {
+        return(legends[[idx_validos[1]]])
+      }
+    }
+    # Fallback (versiones antiguas de cowplot/ggplot2)
+    cowplot::get_legend(plot)
+  }
+  
+  leyenda <- extraer_leyenda(grafico_leyenda + theme(legend.box = "horizontal"))
+  n_paneles <- length(graficos)
+  etiquetas_paneles <- LETTERS[seq_len(n_paneles)]
+  
+  figura <- ggpubr::ggarrange(
+    plotlist = graficos,
+    ncol = ncol,
+    nrow = ceiling(n_paneles / ncol),
+    labels = etiquetas_paneles,
+    font.label = list(size = 16, face = "bold"),
+    common.legend = FALSE
+  )
+  
+  figura_publicable <- cowplot::plot_grid(
+    figura,
+    leyenda,
+    ncol = 1,
+    rel_heights = c(1, 0.18)
+  )
+  
+  if (guardar) {
+    if (!dir.exists(directorio)) {
+      dir.create(directorio, recursive = TRUE)
+    }
+    nombre_base <- file.path(directorio, paste0(prefijo, "_", variable_psicologica))
+    ggsave(
+      filename = paste0(nombre_base, ".png"),
+      plot = figura_publicable,
+      width = 10,
+      height = 8.5,
+      dpi = 300,
+      bg = "white"
+    )
+    ggsave(
+      filename = paste0(nombre_base, ".pdf"),
+      plot = figura_publicable,
+      width = 10,
+      height = 8.5,
+      device = cairo_pdf
+    )
+  }
+  
+  invisible(list(
+    figura = figura_publicable,
+    graficos = graficos,
+    variable_psicologica = variable_psicologica
+  ))
+}
 
-
-# Ejemplo de uso de la función para analizar otra variable psicológica:
-#analyse_emotion_estrellas("nombre de la variable", "columna_inicial", "variable_psicologica")
-
+generar_figuras_dispersion_publicacion <- function(
+    variables_psicologicas = c("BECK_SESION", "LSAS_Total", "STAI_ESTADO", "STAI_RASGO", "PCA"),
+    mostrar_plots = FALSE,
+    guardar = TRUE,
+    directorio = "./figuras/emociones_scatter"
+) {
+  figuras <- lapply(variables_psicologicas, function(var_psi) {
+    resultados <- analizar_emociones_por_variable(var_psi, mostrar_plots = mostrar_plots)
+    combinar_scatter_emociones_publicacion(
+      resultados = resultados,
+      variable_psicologica = var_psi,
+      guardar = guardar,
+      directorio = directorio
+    )
+  })
+  names(figuras) <- variables_psicologicas
+  figuras
+}
 
 # ---- FUNCION ANALISIS EMOCION POR SUJETO----
 analyse_emotion_stars_subject <- function(name, col_ref) {
@@ -417,37 +506,31 @@ analyse_emotion_stars_subject <- function(name, col_ref) {
 }
 
 # Elijo la emocion que quiero analizar ----
-#BECK
-felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "BECK_SESION")
-alivio    <- analyse_emotion_estrellas("alivio",    "Alivio_1estrella", "BECK_SESION")
-verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella" , "BECK_SESION")
-nerviosismo       <- analyse_emotion_estrellas("nerviosismo",       "Nerviosismo_1estrella", "BECK_SESION")
-#LSAS
-felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "LSAS_Total")
-alivio    <- analyse_emotion_estrellas("alivio",    "Alivio_1estrella", "LSAS_Total")
-verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella" , "LSAS_Total")
-nerviosismo       <- analyse_emotion_estrellas("nerviosismo",       "Nerviosismo_1estrella", "LSAS_Total")
-#STAI_ESTADO
-felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "STAI_ESTADO")
-alivio    <- analyse_emotion_estrellas("alivio",    "Alivio_1estrella", "STAI_ESTADO")
-verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella" , "STAI_ESTADO")
-nerviosismo       <- analyse_emotion_estrellas("nerviosismo",       "Nerviosismo_1estrella", "STAI_ESTADO")
-#STAI_RASGO
-felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "STAI_RASGO")
-alivio    <- analyse_emotion_estrellas("alivio",    "Alivio_1estrella", "STAI_RASGO")
-verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella" , "STAI_RASGO")
-nerviosismo       <- analyse_emotion_estrellas("nerviosismo",       "Nerviosismo_1estrella", "STAI_RASGO")
-#PCA
-felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "PCA")
-alivio    <- analyse_emotion_estrellas("alivio",    "Alivio_1estrella", "PCA")
-verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella" , "PCA")
-nerviosismo       <- analyse_emotion_estrellas("nerviosismo",       "Nerviosismo_1estrella", "PCA")
+# Análisis individual (descomenta la variable psicológica que quieras explorar)
+# felicidad   <- analyse_emotion_estrellas("felicidad",   "Felicidad_1estrella", "BECK_SESION")
+# alivio      <- analyse_emotion_estrellas("alivio",      "Alivio_1estrella", "BECK_SESION")
+# verguenza   <- analyse_emotion_estrellas("verguenza",   "Vergüenza_1estrella", "BECK_SESION")
+# nerviosismo <- analyse_emotion_estrellas("nerviosismo", "Nerviosismo_1estrella", "BECK_SESION")
 
-#Elijo la emocion que quiero graficar, facetado por sujeto ----
-felicidad   <- analyse_emotion_stars_subject("felicidad",   "Felicidad_1estrella")
-alivio    <- analyse_emotion_stars_subject("alivio",    "Alivio_1estrella")
-vergüenza   <- analyse_emotion_stars_subject("verguenza",   "Verguenza_1estrella")
-nerviosismo       <- analyse_emotion_stars_subject("nerviosismo",       "Nerviosismo_1estrella")
+# Figura multipanel publicable: 4 emociones x scatter plot por variable psicológica
+figuras_dispersion_publicacion <- generar_figuras_dispersion_publicacion(
+  variables_psicologicas = c("BECK_SESION", "LSAS_Total", "STAI_ESTADO", "STAI_RASGO", "PCA"),
+  mostrar_plots = FALSE,
+  guardar = TRUE,
+  directorio = "./figuras/emociones_scatter"
+)
 
-dev.off()
+# Ver una figura en pantalla (ejemplo: BECK)
+print(figuras_dispersion_publicacion$BECK_SESION$figura)
+
+# Solo una variable psicológica (ejemplo):
+# resultados_beck <- analizar_emociones_por_variable("BECK_SESION", mostrar_plots = FALSE)
+# figura_beck <- combinar_scatter_emociones_publicacion(resultados_beck, "BECK_SESION")
+# print(figura_beck$figura)
+
+# Elijo la emocion que quiero graficar, facetado por sujeto ----
+# felicidad   <- analyse_emotion_stars_subject("felicidad",   "Felicidad_1estrella")
+# alivio      <- analyse_emotion_stars_subject("alivio",      "Alivio_1estrella")
+# verguenza   <- analyse_emotion_stars_subject("verguenza",   "Vergüenza_1estrella")
+# nerviosismo <- analyse_emotion_stars_subject("nerviosismo", "Nerviosismo_1estrella")
 

@@ -21,7 +21,7 @@ library(corrplot)
 library(RColorBrewer)
 
 #Levanto los datos psicologicos
-# setwd("/media/usuario/Seagate Portable Drive/Expansion/maestria_task/proyecto_final_MAESTRIA_R")
+ #setwd("/media/usuario/Seagate Portable Drive/Expansion/maestria_task/proyecto_final_MAESTRIA_R")
 load("/media/usuario/Seagate Portable Drive/Expansion/maestria_task/proyecto_final_MAESTRIA_R/input/datosLimpios2.RData")
 data <- datosLimpios
 rm(datosLimpios)
