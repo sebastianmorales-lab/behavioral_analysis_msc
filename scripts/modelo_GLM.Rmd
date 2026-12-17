@@ -18,6 +18,16 @@ library(dplyr)
 library(tidyr)
 library(tidyverse)
 library(ggplot2)
+theme_set(
+  theme_grey(base_size = 16) +
+    theme(
+      axis.text = element_text(size = 15),
+      axis.title = element_text(size = 17),
+      plot.title = element_text(size = 18, hjust = 0.5),
+      legend.text = element_text(size = 14),
+      legend.title = element_text(size = 16, face = "bold")
+    )
+)
 library(geepack)
 library(gee)
 library(lme4)
@@ -61,7 +71,7 @@ dplyr::summarize(mean(n))
 # GRAFICO DE ELECCIONES PROPORCION DE ELECCIONES COMPETITIVAS----
 
 # Grafico elecciones competitivas por rival
-```{r,echo=FALSE, message=FALSE}
+```{r, echo=FALSE, message=FALSE, warning=FALSE,fig.width=8,fig.height=6, out.width="90%",dpi=300}
 # agrupado por game_type y rival
 library(ggpubr)
 library(magrittr)
@@ -132,10 +142,10 @@ b1 %>%
   scale_y_continuous(labels = function(x) paste0(x, "%")) +  # Agregar signos de %
   guides(fill = "none") +  # Elimina la leyenda ya que no hay colores diferentes
   theme(
-    axis.text = element_text(size = 14),      # Texto de ejes más grande
-    axis.title = element_text(size = 16),     # Títulos de ejes más grandes
-    axis.title.y = element_text(size = 16),   # Título del eje Y más grande
-    plot.title = element_text(size = 18, hjust = 0.5)  # Título más grande y centrado
+    axis.text = element_text(size = 16),
+    axis.title = element_text(size = 18),
+    axis.title.y = element_text(size = 18),
+    plot.title = element_text(size = 20, hjust = 0.5)
   )
 
 #write.csv(b1, here::here("data/rival.csv"))
@@ -201,14 +211,15 @@ ggplot(raw_data, aes(x = rival, y = percentage)) +
     labels = function(x) paste0(x, "%"),
     expand = expansion(mult = c(0.05, 0.25))
   ) +
-  theme_minimal()
+  theme_minimal(base_size = 16)
 
 
 ```
 
 # Grafico elecciones competitivas por pago
 
-```{r,echo=FALSE, message=FALSE}
+```{r, echo=FALSE, message=FALSE, warning=FALSE,fig.width=8,fig.height=6,out.width="90%",dpi=300}
+
 # agrupado por game_type y rival
 library(ggpubr)
 library(magrittr)
@@ -239,7 +250,7 @@ c3 %>%
     y= 'porcentaje de elecciones competitivas',
     title = "") +
   scale_x_discrete(labels=c("1","2","3","4")) +
-scale_fill_discrete("nivel de recompensa",labels=c("uno","dos","tres","cuatro"))+
+scale_fill_discrete("Pago",labels=c("uno","dos","tres","cuatro"))+
   scale_y_continuous(labels = function(x) paste0(x, "%")) +  # Agregar signos de %
 
 write.csv(c3, here::here("data/recompensa.csv"))
@@ -273,18 +284,18 @@ c3 %>%
     position = position_dodge2(padding = 0.5)
   ) +
   labs(
-    x = 'Reward Level',
+    x = 'Payment',
     y = 'Percentage of competitive choices',  # Eje Y en inglés
-    title = "Competitive Choices by Reward Level"  # Título agregado
+    title = "Competitive Choices by Payment"
   ) +
   scale_x_discrete(labels = c("1","2","3","4")) +
   scale_y_continuous(labels = function(x) paste0(x, "%")) +  # Agregar signos de %
   guides(fill = "none") +  # Elimina la leyenda ya que no hay colores diferentes
   theme(
-    axis.text = element_text(size = 14),      # Texto de ejes más grande
-    axis.title = element_text(size = 16),     # Títulos de ejes más grandes
-    axis.title.y = element_text(size = 16),   # Título del eje Y más grande
-    plot.title = element_text(size = 18, hjust = 0.5)  # Título más grande y centrado
+    axis.text = element_text(size = 16),
+    axis.title = element_text(size = 18),
+    axis.title.y = element_text(size = 18),
+    plot.title = element_text(size = 20, hjust = 0.5)
   )
 
 write.csv(c3, here::here("data/recompensa.csv"))
@@ -360,7 +371,8 @@ ggplot(datos_competir, aes(x = puntaje_beck, y = cantidad_elecciones, color = ni
   labs(
     x = "Puntaje de Beck",
     y = "Cantidad de elecciones competitivas",
-    title = "Líneas de tendencia por nivel de recompensa"
+    color = "Pago",
+    title = "Líneas de tendencia por pago"
   )
 
 ```
@@ -440,10 +452,10 @@ datosLimpios %>%
   labs(
     x = "Puntaje de Beck",
     y = "Cantidad de elecciones individuales",
-    title = "Líneas de tendencia por nivel de recompensa"
+    title = "Líneas de tendencia por pago"
   )
 
-# Crear el scatterplot con líneas de tendencia por nivel de recompensa
+# Crear el scatterplot con líneas de tendencia por pago
 ggplot(datos_competir, aes(x = puntaje_beck, y = cantidad_elecciones, color = nivel_recompensa)) +
   geom_point() +
   facet_wrap(~rival.f)+
@@ -451,7 +463,8 @@ ggplot(datos_competir, aes(x = puntaje_beck, y = cantidad_elecciones, color = ni
   labs(
     x = "Puntaje de Beck",
     y = "Cantidad de elecciones individuales",
-    title = "Líneas de tendencia por nivel de recompensa"
+    color = "Pago",
+    title = "Líneas de tendencia por pago"
   )
 
 ```
@@ -515,14 +528,14 @@ ggplot(datos_competir, aes(x = puntaje_lsas, y = cantidad_elecciones, color = ni
   labs(
     x = "Puntaje de LSAS",
     y = "Cantidad de elecciones competitivas",
-    title = "Líneas de tendencia por nivel de recompensa"
+    color = "Pago",
+    title = "Líneas de tendencia por pago"
   )
 ```
 # ---Grafico de barras con variables agrupadas ----
 
 # Grafico de barras porcentaje de elecciones competitivas según rival y pago (agrupado por rival)
-```{r,r.echo=FALSE, message=FALSE}
-
+```{r, echo=FALSE,message=FALSE,warning=FALSE,      fig.width=8,fig.height=6,out.width="90%",dpi=300}
 library(ggpubr)
 library(dplyr)
 library(tidyverse)
@@ -548,17 +561,17 @@ c2 %>%
     position = position_dodge2(padding = 0.5)
   ) +
   labs(
-    x= 'categoria del rival',
+    x= 'rango del rival',
     y= 'porcentaje de elecciones competitivas',
     title = ""
-  )+ scale_x_discrete(labels=c("1","2","3","4")) +scale_fill_discrete("nivel de recompensa",labels=c("uno","dos","tres","cuatro"))
+  )+ scale_x_discrete(labels=c("1","2","3","4")) +scale_fill_discrete("Pago",labels=c("uno","dos","tres","cuatro"))
 write.csv(c2, here::here("data/rivales_deplegadoporrival.csv"))
 
 
 
 ```
 # Grafico de barras porcentaje de elecciones competitivas según rival y pago (agrupado por pago)
-```{r,r.echo=FALSE, message=FALSE}
+```{r, echo=FALSE, message=FALSE, warning=FALSE,fig.width=8, fig.height=6, out.width="90%",dpi=300}
 
 library(ggpubr)
 library(dplyr)
@@ -585,7 +598,7 @@ d2 %>%
     position = position_dodge2(padding = 0.5)
   ) +
   labs(
-    x= 'nivel de recompensa',
+    x= 'Pago',
     y= 'porcentaje de elecciones competitivas',
     title = ""
   )+ scale_x_discrete(labels=c("1","2","3","4")) +scale_fill_discrete("rival",
@@ -666,7 +679,7 @@ d1 %>%
     x= 'code del participante',
     y= 'porcentaje de elecciones individuales',
     title = "") +
-  scale_fill_discrete("nivel de recompensa",labels=c("uno","dos","tres","cuatro")) +
+  scale_fill_discrete("Pago",labels=c("uno","dos","tres","cuatro")) +
   facet_wrap(~code)
    
 
@@ -958,7 +971,7 @@ ggplot(predicciones, aes(x = x, y = predicted, color = group)) +
   geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, linetype = "dotted") +
   facet_wrap(~facet, scales = "free_y") +  # Paneles por pay_competitive.f
   labs(x = "BECK_SESION", y = "Predicción", color = "Rival", fill = "Rival") +
-  theme_minimal()
+  theme_minimal(base_size = 16)
 
 
 
@@ -1106,10 +1119,10 @@ library(ggplot2)
 ggplot(tendencias_summary, aes(x = pay_competitive, y = LSAS_Total.trend)) +
   geom_point(size = 3, color = "blue") +
   geom_errorbar(aes(ymin = asymp.LCL, ymax = asymp.UCL), width = 0.2) +
-  labs(title = "Tendencias de LSAS Total por niveles de recompensa",
-       x = "pago",
+  labs(title = "Tendencias de LSAS Total por pago",
+       x = "Pago",
        y = "Pendiente de LSAS_Total") +
-  theme_minimal()
+  theme_minimal(base_size = 16)
 ```
 ```{r}
 library(emmeans)
@@ -1134,7 +1147,7 @@ ggplot(tendencias_summary, aes(x = rival, y = LSAS_Total.trend)) +
   labs(title = "Tendencias de LSAS Total por niveles de rival",
        x = "Rival",
        y = "Pendiente de LSAS_Total") +
-  theme_minimal()
+  theme_minimal(base_size = 16)
 
 save.image("./GLM.RData")
 
