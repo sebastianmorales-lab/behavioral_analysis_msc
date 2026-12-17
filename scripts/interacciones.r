@@ -145,8 +145,8 @@ data %>%
     p_com = n_com / n_trials
   ) %>% 
   ggplot(aes(x = PCA, y = p_com, color = rival.f, fill = rival.f)) +
-  geom_point(size = 3, alpha = 0.6) +                   # puntos suaves
-  geom_smooth(method = "lm", se = TRUE, size = 1, alpha = 0.2) +    # línea con banda suavizada
+  geom_point(size = 3, alpha = 0.12) +                   # puntos suaves
+  geom_smooth(method = "lm", se = TRUE, size = 1,linewidth = 1.8, alpha = 0.3) +    # línea con banda suavizada
   labs(
     x = "puntuacion A-D",
     y = "Probabilidad de elección competitiva",
@@ -181,10 +181,10 @@ plot(predicciones2)
 
 # Crear etiquetas personalizadas
 labels_pago <- c(
-  "1" = "RECOMPENSA = 1",
-  "2" = "RECOMPENSA = 2",
-  "3" = "RECOMPENSA = 3",
-  "4" = "RECOMPENSA = 4"
+  "1" = "PAGO = 1",
+  "2" = "PAGO = 2",
+  "3" = "PAGO = 3",
+  "4" = "PAGO = 4"
 )
 
 # Graficar
